@@ -2,7 +2,7 @@
 
 The status of [NoTrust.now](https://notrust.now), at [status.notrust.now](https://status.notrust.now).
 
-GitHub checks each service about every five minutes, so this page keeps working when our server does not.
+GitHub checks each service several times a day, whenever it starts the scheduled job, so this page keeps working when our server does not.
 When a check fails, an issue is opened here; when the service is back, it is closed.
 
 ## How it is made

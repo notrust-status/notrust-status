@@ -1,7 +1,7 @@
 name: Check the services
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3-59/5 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -23,7 +23,8 @@ jobs:
           ref: ${{ github.ref_name }}
       - uses: upptime/uptime-monitor@74f0683383384927e064d76a5f21f340d6af36fc # v1.46.5
         with:
-          command: update
+          # The same checks as `update`, which only saves a result when the status changes.
+          command: response-time
         env:
           GH_PAT: ${{ github.token }}
           SECRETS_CONTEXT: "{}"

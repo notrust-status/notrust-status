@@ -3,8 +3,8 @@
 const repo = document.querySelector('meta[name=repository]').content;
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const base = local ? 'history/' : `https://raw.githubusercontent.com/${repo}/HEAD/history/`;
-// Results are written when something changes and every three hours, sometimes late.
-const STALE_MS = 12 * 3600 * 1000;
+// Every check is saved. GitHub starts them when it can, often much later than asked.
+const STALE_MS = 4 * 3600 * 1000;
 const DAY = 86400000;
 const SERVICES = ['web', 'secrets', 'vault', 'p2p', 'mailbox'];
 const TEXT = {
@@ -16,10 +16,10 @@ const TEXT = {
     services: 'Services', incidents: 'Incidents', issues: 'Every incident is published on GitHub', none: 'with the date it started and the date it was solved.',
     names: { web: 'Website', secrets: 'Secrets', vault: 'Key vault', p2p: 'Direct transfer and chat', mailbox: 'Device mailbox' },
     what: { web: 'The pages open', secrets: 'The service that stores and delivers them answers', vault: 'The vault in your browser loads', p2p: 'The service that puts two browsers in touch answers', mailbox: 'Messages for ESP32, Raspberry Pi, PCs and servers' },
-    up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (d) => `Last saved result: ${d}`,
+    up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (d) => `Last check: ${d}`,
     day: (d, m) => m === null ? `${d}: no data` : m ? `${d}: ${m} minutes down` : `${d}: no failures`, days: 'Last 90 days',
     legend: 'Each bar is a day, the last one is today. Grey: not measured yet. Green: no failures. Amber: less than 30 minutes down. Red: 30 minutes or more.',
-    about: 'The checks run on GitHub, not on our server, about every five minutes. This page has no cookies.',
+    about: 'The checks run on GitHub, not on our server, several times a day and with no fixed interval. This page has no cookies.',
   },
   es: {
     title: 'Estado de NoTrust.now', loading: 'Cargando…',
@@ -29,10 +29,10 @@ const TEXT = {
     services: 'Servicios', incidents: 'Incidencias', issues: 'Todas las incidencias se publican en GitHub', none: 'con la fecha en que empezaron y la fecha en que se resolvieron.',
     names: { web: 'Web', secrets: 'Secretos', vault: 'Bóveda de claves', p2p: 'Envío directo y chat', mailbox: 'Buzón para aparatos' },
     what: { web: 'Las páginas se abren', secrets: 'Responde el servicio que los guarda y los entrega', vault: 'La bóveda de tu navegador carga', p2p: 'Responde el servicio que pone en contacto dos navegadores', mailbox: 'Mensajes para ESP32, Raspberry Pi, PC y servidores' },
-    up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (d) => `Último resultado guardado: ${d}`,
+    up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (d) => `Última comprobación: ${d}`,
     day: (d, m) => m === null ? `${d}: sin datos` : m ? `${d}: ${m} minutos sin funcionar` : `${d}: sin fallos`, days: 'Últimos 90 días',
     legend: 'Cada barra es un día y la última es hoy. Gris: aún no se medía. Verde: sin fallos. Ámbar: menos de 30 minutos sin funcionar. Rojo: 30 minutos o más.',
-    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, cada cinco minutos más o menos. Esta página no usa cookies.',
+    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, varias veces al día y sin un intervalo fijo. Esta página no usa cookies.',
   },
 };
 const $ = (id) => document.getElementById(id);
