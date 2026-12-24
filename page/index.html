@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="repository" content="notrust-status/notrust-status">
+<meta name="description" content="Whether NoTrust.now is working right now, and how it has been working.">
+<title>NoTrust.now status</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="status.css">
+<script defer src="status.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="https://notrust.now"><img src="favicon.svg" alt="" width="32" height="32">NoTrust.now</a>
+  <div class="langs" role="group" aria-label="Language / Idioma">
+    <button type="button" data-lang="en" lang="en">EN</button><button type="button" data-lang="es" lang="es">ES</button>
+  </div>
+</header>
+<main>
+  <section id="overall" class="overall unknown" aria-live="polite">
+    <h1 id="headline">Loading…</h1>
+    <p id="detail"></p>
+  </section>
+  <h2 id="services-title"></h2>
+  <ul id="services"></ul>
+  <p id="legend" class="legend"></p>
+  <h2 id="incidents-title"></h2>
+  <p id="incidents"></p>
+</main>
+<footer><p id="about"></p><a id="contact" href="mailto:info@notrust.now">info@notrust.now</a></footer>
+<noscript><p class="noscript">This page needs JavaScript to read the results.</p></noscript>
+</body>
+</html>

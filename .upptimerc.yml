@@ -1,0 +1,47 @@
+# Checks run on GitHub, away from the NoTrust server, so they keep working when it does not.
+owner: notrust-status
+repo: notrust-status
+user-agent: notrust-status
+assignees:
+  - notrust-status
+
+sites:
+  - name: Website
+    slug: web
+    url: https://notrust.now/en
+    maxResponseTime: 5000
+    __dangerous__body_down_if_text_missing: "NoTrust"
+  - name: Secrets
+    slug: secrets
+    url: https://notrust.now/api/v1/crypto/capabilities
+    maxResponseTime: 5000
+  - name: Key vault
+    slug: vault
+    url: https://vault.notrust.now/engine
+    maxResponseTime: 5000
+  - name: Direct transfer and chat
+    slug: p2p
+    url: https://notrust.now/socket.io/?EIO=4&transport=polling
+    maxResponseTime: 5000
+    headers:
+      - "Origin: https://notrust.now"
+    __dangerous__body_down_if_text_missing: '"sid"'
+  # The mailbox only takes signed POST requests: this answer to a GET comes from the service itself.
+  - name: Device mailbox
+    slug: mailbox
+    url: https://notrust.now/mcp
+    maxResponseTime: 5000
+    expectedStatusCodes:
+      - 405
+    __dangerous__body_down_if_text_missing: METHOD_NOT_ALLOWED
+
+status-website:
+  cname: status.notrust.now
+  name: NoTrust.now status
+
+# The page is ours (page/): Upptime's own asks visitors for a GitHub token once they go over
+# 60 requests an hour.
+skipGeneratingWebsite: true
+skipDescriptionUpdate: true
+skipTopicsUpdate: true
+skipHomepageUpdate: true
