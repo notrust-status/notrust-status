@@ -3,8 +3,11 @@
 const repo = document.querySelector('meta[name=repository]').content;
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const base = local ? 'history/' : `https://raw.githubusercontent.com/${repo}/HEAD/history/`;
-// A check with no changes only leaves its time here; the results stay as they were.
-const lastCheck = local ? 'history/last-check.txt' : `https://raw.githubusercontent.com/${repo}/last-check/last-check.txt`;
+// The time and the result of the last check, together in one file. The API gives it fresh, but only
+// 60 times an hour to each address; raw.githubusercontent.com can be minutes behind.
+const LAST = local ? ['history/last-check.txt'] : [
+  `https://api.github.com/repos/${repo}/contents/last-check.txt?ref=last-check`,
+  `https://raw.githubusercontent.com/${repo}/last-check/last-check.txt`];
 const STALE_MS = 2 * 3600 * 1000;
 const DAY = 86400000;
 const SERVICES = ['web', 'secrets', 'vault', 'p2p', 'mailbox'];
@@ -20,7 +23,7 @@ const TEXT = {
     up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (ago, at) => `Last check: ${ago} (${at})`,
     day: (d, m) => m === null ? `${d}: no data` : m ? `${d}: ${m} minutes down` : `${d}: no failures`, days: 'Last 90 days',
     legend: 'Each bar is a day, the last one is today. Grey: not measured yet. Green: no failures. Amber: less than 30 minutes down. Red: 30 minutes or more.',
-    about: 'The checks run on GitHub, not on our server, every few minutes. What you see can be up to ten minutes old. This page has no cookies.',
+    about: 'The checks run on GitHub, not on our server, every few minutes. This page has no cookies.',
   },
   es: {
     title: 'Estado de NoTrust.now', loading: 'Cargando…',
@@ -33,7 +36,7 @@ const TEXT = {
     up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (ago, at) => `Última comprobación: ${ago} (${at})`,
     day: (d, m) => m === null ? `${d}: sin datos` : m ? `${d}: ${m} minutos sin funcionar` : `${d}: sin fallos`, days: 'Últimos 90 días',
     legend: 'Cada barra es un día y la última es hoy. Gris: aún no se medía. Verde: sin fallos. Ámbar: menos de 30 minutos sin funcionar. Rojo: 30 minutos o más.',
-    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, cada pocos minutos. Lo que ves puede llevar hasta diez minutos de retraso. Esta página no usa cookies.',
+    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, cada pocos minutos. Esta página no usa cookies.',
   },
 };
 const $ = (id) => document.getElementById(id);
@@ -42,23 +45,41 @@ const wanted = new URLSearchParams(location.search).get('lang') || navigator.lan
 let lang = wanted === 'es' ? 'es' : 'en';
 let results = null;
 
-function parse(yaml, checked) {
-  const field = (name) => (yaml.match(new RegExp(`^${name}: (.+)$`, 'm')) || [])[1];
-  const updated = Math.max(Date.parse(field('lastUpdated')), checked);
-  const known = ['up', 'down', 'degraded'].includes(field('status')) && Date.now() - updated < STALE_MS;
-  return { status: known ? field('status') : 'unknown', updated, start: Date.parse(field('startTime')), ms: Number(field('responseTime')) };
-}
+let last = { at: 0, status: {} };
+
 const get = async (url) => {
-  const r = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+  const r = await fetch(url, { cache: 'no-cache', headers: { Accept: 'application/vnd.github.raw' }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(String(r.status));
   return r;
 };
+async function readLast() {
+  for (const url of LAST) {
+    try {
+      const [time, ...lines] = (await (await get(url)).text()).trim().split('\n');
+      const status = Object.fromEntries(lines.map((l) => l.split(' ')));
+      // An old copy never replaces a newer one.
+      if (Date.parse(time) > last.at && SERVICES.every((s) => status[s])) last = { at: Date.parse(time), status };
+      return;
+    } catch { /* try the next one */ }
+  }
+}
+function parse(slug, yaml) {
+  const field = (name) => (yaml.match(new RegExp(`^${name}: (.+)$`, 'm')) || [])[1];
+  const saved = { status: field('status'), updated: Date.parse(field('lastUpdated')) || 0 };
+  const { status, updated } = last.at > saved.updated ? { status: last.status[slug], updated: last.at } : saved;
+  const known = ['up', 'down', 'degraded'].includes(status) && Date.now() - updated < STALE_MS;
+  return { status: known ? status : 'unknown', updated, start: Date.parse(field('startTime')), ms: Number(field('responseTime')) };
+}
+let loadedAt = 0;
 async function load() {
-  const summary = await get(base + 'summary.json').then((r) => r.json()).catch(() => []);
-  const checked = await get(lastCheck).then((r) => r.text()).then((s) => Date.parse(s.trim()) || 0).catch(() => 0);
-  results = await Promise.all(SERVICES.map(async (slug) => {
-    const now = await get(`${base}${slug}.yml`).then((r) => r.text()).then((yaml) => parse(yaml, checked)).catch(() => ({ status: 'unknown' }));
-    return { slug, ...now, past: Array.isArray(summary) ? summary.find((s) => s.slug === slug) : undefined };
+  loadedAt = Date.now();
+  const [summary, files] = await Promise.all([
+    get(base + 'summary.json').then((r) => r.json()).catch(() => []),
+    Promise.all(SERVICES.map((slug) => get(`${base}${slug}.yml`).then((r) => r.text()).catch(() => ''))),
+    readLast(),
+  ]);
+  results = SERVICES.map((slug, i) => ({
+    slug, ...parse(slug, files[i]), past: Array.isArray(summary) ? summary.find((s) => s.slug === slug) : undefined,
   }));
   draw();
 }
@@ -127,5 +148,6 @@ function draw() {
 document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; draw(); }));
 draw();
 load();
-setInterval(load, 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(load, 2 * 60 * 1000);
+setInterval(drawChecked, 15 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 60 * 1000) load(); });
