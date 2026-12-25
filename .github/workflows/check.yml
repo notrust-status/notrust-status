@@ -30,9 +30,11 @@ jobs:
           GH_PAT: ${{ github.token }}
           SECRETS_CONTEXT: "{}"
       # One file in a branch of its own, replaced every time, so it leaves no history behind.
-      - name: Note the time of this check
+      - name: Note the time and the result of this check
         run: |
-          blob=$(date -u +%Y-%m-%dT%H:%M:%SZ | git hash-object -w --stdin)
+          blob=$({ date -u +%Y-%m-%dT%H:%M:%SZ
+            for f in history/*.yml; do echo "$(basename "$f" .yml) $(sed -n 's/^status: //p' "$f")"; done
+          } | git hash-object -w --stdin)
           tree=$(printf '100644 blob %s\tlast-check.txt\n' "$blob" | git mktree)
           commit=$(git -c user.name=NoTrust -c user.email=info@notrust.now commit-tree "$tree" -m "Time of the last check")
           git push --force origin "$commit:refs/heads/last-check"
