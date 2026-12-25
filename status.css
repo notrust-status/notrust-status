@@ -23,6 +23,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 Ones
 .overall.up { background: var(--ok-soft); } .overall.degraded { background: var(--part-soft); } .overall.down { background: var(--bad-soft); }
 h1 { margin: 0; font-size: clamp(1.75rem, 5vw, 2.5rem); line-height: 1.15; letter-spacing: -.02em; }
 .overall p { margin: .6rem 0 0; }
+#checked { font-weight: 600; } #checked:empty { display: none; }
 h2 { font-size: 1.35rem; margin: 2.5rem 0 .75rem; }
 #services { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
 #services li { padding: 1.25rem 0; border-bottom: 1px solid var(--rule); }

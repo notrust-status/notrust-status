@@ -5,7 +5,7 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const base = local ? 'history/' : `https://raw.githubusercontent.com/${repo}/HEAD/history/`;
 // A check with no changes only leaves its time here; the results stay as they were.
 const lastCheck = local ? 'history/last-check.txt' : `https://raw.githubusercontent.com/${repo}/last-check/last-check.txt`;
-const STALE_MS = 4 * 3600 * 1000;
+const STALE_MS = 2 * 3600 * 1000;
 const DAY = 86400000;
 const SERVICES = ['web', 'secrets', 'vault', 'p2p', 'mailbox'];
 const TEXT = {
@@ -17,10 +17,10 @@ const TEXT = {
     services: 'Services', incidents: 'Incidents', issues: 'Every incident is published on GitHub', none: 'with the date it started and the date it was solved.',
     names: { web: 'Website', secrets: 'Secrets', vault: 'Key vault', p2p: 'Direct transfer and chat', mailbox: 'Device mailbox' },
     what: { web: 'The pages open', secrets: 'The service that stores and delivers them answers', vault: 'The vault in your browser loads', p2p: 'The service that puts two browsers in touch answers', mailbox: 'Messages for ESP32, Raspberry Pi, PCs and servers' },
-    up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (d) => `Last check: ${d}`,
+    up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (ago, at) => `Last check: ${ago} (${at})`,
     day: (d, m) => m === null ? `${d}: no data` : m ? `${d}: ${m} minutes down` : `${d}: no failures`, days: 'Last 90 days',
     legend: 'Each bar is a day, the last one is today. Grey: not measured yet. Green: no failures. Amber: less than 30 minutes down. Red: 30 minutes or more.',
-    about: 'The checks run on GitHub, not on our server, several times a day and with no fixed interval. This page has no cookies.',
+    about: 'The checks run on GitHub, not on our server, every few minutes. What you see can be up to ten minutes old. This page has no cookies.',
   },
   es: {
     title: 'Estado de NoTrust.now', loading: 'Cargando…',
@@ -30,10 +30,10 @@ const TEXT = {
     services: 'Servicios', incidents: 'Incidencias', issues: 'Todas las incidencias se publican en GitHub', none: 'con la fecha en que empezaron y la fecha en que se resolvieron.',
     names: { web: 'Web', secrets: 'Secretos', vault: 'Bóveda de claves', p2p: 'Envío directo y chat', mailbox: 'Buzón para aparatos' },
     what: { web: 'Las páginas se abren', secrets: 'Responde el servicio que los guarda y los entrega', vault: 'La bóveda de tu navegador carga', p2p: 'Responde el servicio que pone en contacto dos navegadores', mailbox: 'Mensajes para ESP32, Raspberry Pi, PC y servidores' },
-    up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (d) => `Última comprobación: ${d}`,
+    up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (ago, at) => `Última comprobación: ${ago} (${at})`,
     day: (d, m) => m === null ? `${d}: sin datos` : m ? `${d}: ${m} minutos sin funcionar` : `${d}: sin fallos`, days: 'Últimos 90 días',
     legend: 'Cada barra es un día y la última es hoy. Gris: aún no se medía. Verde: sin fallos. Ámbar: menos de 30 minutos sin funcionar. Rojo: 30 minutos o más.',
-    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, varias veces al día y sin un intervalo fijo. Esta página no usa cookies.',
+    about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, cada pocos minutos. Lo que ves puede llevar hasta diez minutos de retraso. Esta página no usa cookies.',
   },
 };
 const $ = (id) => document.getElementById(id);
@@ -79,6 +79,17 @@ function days(r, t, date) {
   return row;
 }
 
+// The oldest of the five, so that it never sounds fresher than it is.
+function drawChecked() {
+  const times = (results || []).map((r) => r.updated).filter(Boolean);
+  if (!times.length) { $('checked').textContent = ''; return; }
+  const at = Math.min(...times);
+  const minutes = Math.max(0, Math.round((Date.now() - at) / 60000));
+  const relative = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  const ago = minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.round(minutes / 60), 'hour');
+  $('checked').textContent = TEXT[lang].checked(ago, new Date(at).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }));
+}
+
 function draw() {
   const t = TEXT[lang];
   const date = (ms) => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
@@ -99,6 +110,7 @@ function draw() {
   $('overall').className = `overall ${overall}`;
   $('headline').textContent = t.all[overall];
   $('detail').textContent = t.allDetail[overall] + (overall === 'down' || overall === 'degraded' ? `${named}.` : '');
+  drawChecked();
   $('services').replaceChildren(...results.map((r) => {
     const li = make('li');
     const top = make('div', 'top');
@@ -107,7 +119,6 @@ function draw() {
     if (r.past) facts.push(t.up(r.past.uptime));
     if (r.status !== 'unknown' && r.ms) facts.push(t.ms(r.ms));
     if (r.start) facts.push(t.since(date(r.start)));
-    if (r.updated) facts.push(t.checked(new Date(r.updated).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })));
     li.append(top, make('p', 'what', t.what[r.slug]), days(r, t, date), make('p', 'figures', facts.join(' · ')));
     return li;
   }));
@@ -116,4 +127,5 @@ function draw() {
 document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; draw(); }));
 draw();
 load();
-setInterval(load, 5 * 60 * 1000);
+setInterval(load, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
