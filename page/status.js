@@ -21,8 +21,8 @@ const TEXT = {
     names: { web: 'Website', secrets: 'Secrets', vault: 'Key vault', p2p: 'Direct transfer and chat', mailbox: 'Device mailbox' },
     what: { web: 'The pages open', secrets: 'The service that stores and delivers them answers', vault: 'The vault in your browser loads', p2p: 'The service that puts two browsers in touch answers', mailbox: 'Messages for ESP32, Raspberry Pi, PCs and servers' },
     up: (n) => `Working ${n} of the time`, ms: (n) => `Answers in ${n} ms`, since: (d) => `Measured since ${d}`, checked: (ago, at) => `Last check: ${ago} (${at})`,
-    day: (d, m) => m === null ? `${d}: no data` : m ? `${d}: ${m} minutes down` : `${d}: no failures`, days: 'Last 90 days',
-    legend: 'Each bar is a day, the last one is today. Grey: not measured yet. Green: no failures. Amber: less than 30 minutes down. Red: 30 minutes or more.',
+    day: (d, m) => m === null ? `${d}: no data` : m ? `${d}: ${m} minutes down` : `${d}: no failures`, days: 'Last 90 days, one bar per day', recent: 'Last hours, one bar per check', noCheck: 'No check',
+    legend: 'The newest bar is on the right. Green: it worked. Amber: slow, or less than 30 minutes down that day. Red: not working, or 30 minutes or more down that day. Grey: not measured.',
     about: 'The checks run on GitHub, not on our server, every few minutes. This page has no cookies.',
   },
   es: {
@@ -34,8 +34,8 @@ const TEXT = {
     names: { web: 'Web', secrets: 'Secretos', vault: 'Bóveda de claves', p2p: 'Envío directo y chat', mailbox: 'Buzón para aparatos' },
     what: { web: 'Las páginas se abren', secrets: 'Responde el servicio que los guarda y los entrega', vault: 'La bóveda de tu navegador carga', p2p: 'Responde el servicio que pone en contacto dos navegadores', mailbox: 'Mensajes para ESP32, Raspberry Pi, PC y servidores' },
     up: (n) => `Ha funcionado el ${n} del tiempo`, ms: (n) => `Responde en ${n} ms`, since: (d) => `Medido desde el ${d}`, checked: (ago, at) => `Última comprobación: ${ago} (${at})`,
-    day: (d, m) => m === null ? `${d}: sin datos` : m ? `${d}: ${m} minutos sin funcionar` : `${d}: sin fallos`, days: 'Últimos 90 días',
-    legend: 'Cada barra es un día y la última es hoy. Gris: aún no se medía. Verde: sin fallos. Ámbar: menos de 30 minutos sin funcionar. Rojo: 30 minutos o más.',
+    day: (d, m) => m === null ? `${d}: sin datos` : m ? `${d}: ${m} minutos sin funcionar` : `${d}: sin fallos`, days: 'Últimos 90 días, una barra por día', recent: 'Últimas horas, una barra por comprobación', noCheck: 'Sin comprobación',
+    legend: 'La barra más nueva está a la derecha. Verde: funcionó. Ámbar: iba lento, o menos de 30 minutos sin funcionar ese día. Rojo: no funcionaba, o 30 minutos o más ese día. Gris: no se midió.',
     about: 'Las comprobaciones se hacen en GitHub, no en nuestro servidor, cada pocos minutos. Esta página no usa cookies.',
   },
 };
@@ -45,7 +45,7 @@ const wanted = new URLSearchParams(location.search).get('lang') || navigator.lan
 let lang = wanted === 'es' ? 'es' : 'en';
 let results = null;
 
-let last = { at: 0, status: {} };
+let last = { at: 0, status: {}, checks: [] };
 
 const get = async (url) => {
   const r = await fetch(url, { cache: 'no-cache', headers: { Accept: 'application/vnd.github.raw' }, signal: AbortSignal.timeout(10000) });
@@ -56,9 +56,14 @@ async function readLast() {
   for (const url of LAST) {
     try {
       const [time, ...lines] = (await (await get(url)).text()).trim().split('\n');
-      const status = Object.fromEntries(lines.map((l) => l.split(' ')));
+      const status = Object.fromEntries(lines.slice(0, SERVICES.length).map((l) => l.split(' ')));
+      // Then one line for each of the last checks, the newest first: "<time> web:up vault:up …"
+      const checks = lines.slice(SERVICES.length).filter(Boolean).map((l) => {
+        const [when, ...each] = l.split(' ');
+        return { at: Date.parse(when), status: Object.fromEntries(each.map((e) => e.split(':'))) };
+      }).filter((c) => c.at);
       // An old copy never replaces a newer one.
-      if (Date.parse(time) > last.at && SERVICES.every((s) => status[s])) last = { at: Date.parse(time), status };
+      if (Date.parse(time) > last.at && SERVICES.every((s) => status[s])) last = { at: Date.parse(time), status, checks };
       return;
     } catch { /* try the next one */ }
   }
@@ -82,6 +87,27 @@ async function load() {
     slug, ...parse(slug, files[i]), past: Array.isArray(summary) ? summary.find((s) => s.slug === slug) : undefined,
   }));
   draw();
+}
+
+// One bar for each check, the newest on the right. Checks that never came leave a grey bar.
+function checks(r, t) {
+  const EVERY = 5 * 60 * 1000;
+  const time = (ms) => new Date(ms).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+  const bars = [];
+  let next = Date.now() - 3 * 60 * 1000; // the page can be a few minutes behind the checks
+  for (const c of last.checks) {
+    const missed = Math.floor((next - c.at) / EVERY + .25) - 1;
+    for (let n = 0; n < missed && bars.length < 90; n++) bars.push(['', t.noCheck]);
+    const s = c.status[r.slug];
+    bars.push([{ up: 'ok', degraded: 'part', down: 'bad' }[s] || '', `${time(c.at)}: ${t.state[s] || t.state.unknown}`]);
+    next = c.at;
+  }
+  while (bars.length < 90) bars.push(['', t.noCheck]);
+  const row = make('div', 'days');
+  row.setAttribute('role', 'img');
+  row.setAttribute('aria-label', `${t.recent}. ${t.state[r.status]}`);
+  row.append(...bars.slice(0, 90).reverse().map(([cls, title]) => { const bar = make('i', cls); bar.title = title; return bar; }));
+  return row;
 }
 
 function days(r, t, date) {
@@ -140,7 +166,8 @@ function draw() {
     if (r.past) facts.push(t.up(r.past.uptime));
     if (r.status !== 'unknown' && r.ms) facts.push(t.ms(r.ms));
     if (r.start) facts.push(t.since(date(r.start)));
-    li.append(top, make('p', 'what', t.what[r.slug]), days(r, t, date), make('p', 'figures', facts.join(' · ')));
+    li.append(top, make('p', 'what', t.what[r.slug]),
+      make('p', 'span', t.recent), checks(r, t), make('p', 'span', t.days), days(r, t, date), make('p', 'figures', facts.join(' · ')));
     return li;
   }));
 }

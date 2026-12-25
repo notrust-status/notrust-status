@@ -32,7 +32,8 @@ h2 { font-size: 1.35rem; margin: 2.5rem 0 .75rem; }
 .what, .figures, .legend, footer { color: var(--muted); font-size: .9rem; }
 .what { margin: .15rem 0 0; }
 .figures { margin: .6rem 0 0; }
-.days { display: grid; grid-template-columns: repeat(90, 1fr); gap: 2px; height: 2rem; margin-top: .75rem; }
+.span { margin: .75rem 0 0; font-size: .85rem; color: var(--muted); }
+.days { display: grid; grid-template-columns: repeat(90, 1fr); gap: 2px; height: 2rem; margin-top: .25rem; }
 .days i { background: var(--none); border-radius: 2px; }
 .days .ok { background: var(--ok); } .days .part { background: var(--part); } .days .bad { background: var(--bad); }
 @media (max-width: 40rem) { .days { grid-template-columns: repeat(45, 1fr); } .days i:nth-child(-n+45) { display: none; } }
