@@ -3,7 +3,8 @@
 const repo = document.querySelector('meta[name=repository]').content;
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 const base = local ? 'history/' : `https://raw.githubusercontent.com/${repo}/HEAD/history/`;
-// Every check is saved. GitHub starts them when it can, often much later than asked.
+// A check with no changes only leaves its time here; the results stay as they were.
+const lastCheck = local ? 'history/last-check.txt' : `https://raw.githubusercontent.com/${repo}/last-check/last-check.txt`;
 const STALE_MS = 4 * 3600 * 1000;
 const DAY = 86400000;
 const SERVICES = ['web', 'secrets', 'vault', 'p2p', 'mailbox'];
@@ -41,21 +42,22 @@ const wanted = new URLSearchParams(location.search).get('lang') || navigator.lan
 let lang = wanted === 'es' ? 'es' : 'en';
 let results = null;
 
-function parse(yaml) {
+function parse(yaml, checked) {
   const field = (name) => (yaml.match(new RegExp(`^${name}: (.+)$`, 'm')) || [])[1];
-  const updated = Date.parse(field('lastUpdated'));
+  const updated = Math.max(Date.parse(field('lastUpdated')), checked);
   const known = ['up', 'down', 'degraded'].includes(field('status')) && Date.now() - updated < STALE_MS;
   return { status: known ? field('status') : 'unknown', updated, start: Date.parse(field('startTime')), ms: Number(field('responseTime')) };
 }
-const get = async (file) => {
-  const r = await fetch(base + file, { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
+const get = async (url) => {
+  const r = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(String(r.status));
   return r;
 };
 async function load() {
-  const summary = await get('summary.json').then((r) => r.json()).catch(() => []);
+  const summary = await get(base + 'summary.json').then((r) => r.json()).catch(() => []);
+  const checked = await get(lastCheck).then((r) => r.text()).then((s) => Date.parse(s.trim()) || 0).catch(() => 0);
   results = await Promise.all(SERVICES.map(async (slug) => {
-    const now = await get(`${slug}.yml`).then((r) => r.text()).then(parse).catch(() => ({ status: 'unknown' }));
+    const now = await get(`${base}${slug}.yml`).then((r) => r.text()).then((yaml) => parse(yaml, checked)).catch(() => ({ status: 'unknown' }));
     return { slug, ...now, past: Array.isArray(summary) ? summary.find((s) => s.slug === slug) : undefined };
   }));
   draw();

@@ -23,8 +23,16 @@ jobs:
           ref: ${{ github.ref_name }}
       - uses: upptime/uptime-monitor@74f0683383384927e064d76a5f21f340d6af36fc # v1.46.5
         with:
-          # The same checks as `update`, which only saves a result when the status changes.
-          command: response-time
+          # Both make the same checks. `update` only saves a result when the status changes, so that
+          # frequent requests from outside do not fill the repository; `response-time` always does.
+          command: ${{ github.event_name == 'workflow_dispatch' && 'update' || 'response-time' }}
         env:
           GH_PAT: ${{ github.token }}
           SECRETS_CONTEXT: "{}"
+      # One file in a branch of its own, replaced every time, so it leaves no history behind.
+      - name: Note the time of this check
+        run: |
+          blob=$(date -u +%Y-%m-%dT%H:%M:%SZ | git hash-object -w --stdin)
+          tree=$(printf '100644 blob %s\tlast-check.txt\n' "$blob" | git mktree)
+          commit=$(git -c user.name=NoTrust -c user.email=info@notrust.now commit-tree "$tree" -m "Time of the last check")
+          git push --force origin "$commit:refs/heads/last-check"
